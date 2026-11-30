@@ -18,6 +18,7 @@ import sys
 import warnings
 from typing import Any
 
+import dagster_otel
 import wrapt
 
 # opentelemetry-instrumentation's own instrumentor.py has a file-level `# type:
@@ -60,6 +61,15 @@ class DagsterInstrumentor(BaseInstrumentor):
         return ("dagster >= 1.10",)
 
     def _instrument(self, **kwargs: Any) -> None:
+        # The standard BaseInstrumentor kwarg: send the spans to this provider instead
+        # of the global one (dagster-otel#92). dagster-otel installs nothing
+        # globally in that case. Not undone by _uninstrument: dagster-otel has no way
+        # to unset it, and functions already wrapped keep tracing to it either way,
+        # which is how other instrumentors behave once a tracer has been created.
+        tracer_provider = kwargs.get("tracer_provider")
+        if tracer_provider is not None:
+            dagster_otel.configure(tracer_provider=tracer_provider)
+
         # dagster_dbt.asset_decorator does `from dagster import ... multi_asset ...`
         # at its own module import time -- a one-time name binding, not a live link
         # back to dagster's attribute (see README.md's "multi_asset covers
