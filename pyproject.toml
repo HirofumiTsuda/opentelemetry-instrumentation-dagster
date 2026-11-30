@@ -19,12 +19,20 @@ keywords = [
     "tracing",
     "observability",
     "auto-instrumentation",
+    "dbt",
+    "zero-code",
+    "jaeger",
 ]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Typing :: Typed",
     "Topic :: System :: Monitoring",
     "Topic :: Software Development :: Libraries :: Python Modules",
 ]
@@ -102,6 +110,9 @@ dagster = "opentelemetry.instrumentation.dagster:DagsterInstrumentor"
 
 [project.urls]
 Home = "https://github.com/HirofumiTsuda/opentelemetry-instrumentation-dagster"
+Source = "https://github.com/HirofumiTsuda/opentelemetry-instrumentation-dagster"
+Issues = "https://github.com/HirofumiTsuda/opentelemetry-instrumentation-dagster/issues"
+Documentation = "https://github.com/HirofumiTsuda/opentelemetry-instrumentation-dagster#readme"
 
 [tool.hatch.version]
 path = "src/opentelemetry/instrumentation/dagster/version.py"
