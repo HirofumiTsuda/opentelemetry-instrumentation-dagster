@@ -55,7 +55,11 @@ dependencies = [
     # dagster-otel#96), and the default span name following the Dagster node
     # rather than the Python function (#35, dagster-otel#95) -- the last one is
     # also why _wrapping.py no longer passes `name=` through as a span name.
-    "dagster-otel >= 0.5.0",
+    #
+    # >= 0.6.0 for `configure(tracer_provider=...)` (dagster-otel#92), which
+    # `instrument(tracer_provider=...)` forwards to, and for the
+    # `OTEL_PYTHON_ID_GENERATOR=dagster_otel` entry point (dagster-otel#87).
+    "dagster-otel >= 0.6.0",
     # Same floor as dagster-otel (dagster-otel#86): its own `dagster >= 1.5` was
     # never true (import fails below 1.10), and this package can't work without it.
     # Also what instrumentation_dependencies() reports, so `opentelemetry-instrument`

@@ -141,12 +141,33 @@ nothing this package adds on top:
 | `OTEL_SERVICE_NAME` | Names your service in the trace backend. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` (or `..._TRACES_ENDPOINT`) | Where to send spans (e.g. `http://localhost:4317`). Required -- without one of these set, no real exporter is attached at all. |
 | `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL` / `..._PROTOCOL` | Transport to export over: `grpc` (default) or `http/protobuf`. |
-| `OTEL_SDK_DISABLED` | Set to `true` to force no export regardless of the endpoint vars above. |
+| `OTEL_SDK_DISABLED` | Set to `true` to turn tracing off. Your functions run as they are: no spans, no run tags, no run-storage lookups (`dagster-otel` 0.5.2 and later). |
 
 See [`dagster-otel`'s own README](https://github.com/HirofumiTsuda/dagster-otel#configuration)
 for the full list and what each one actually does underneath -- this package
 doesn't wrap or reinterpret any of it, just triggers the same `traced()`
 that reads these itself.
+
+### Your own `TracerProvider`
+
+Under `opentelemetry-instrument`, the SDK builds the provider from the variables above, and
+nothing more is needed except one thing. A run with several independent root steps stays in
+one trace only if that provider uses `dagster-otel`'s ID generator. Select it by name:
+
+```sh
+OTEL_PYTHON_ID_GENERATOR=dagster_otel opentelemetry-instrument dagster ...
+```
+
+If you call `instrument()` yourself, pass the provider you want the spans sent to. It is the
+standard `tracer_provider` argument, and nothing is installed globally:
+
+```python
+DagsterInstrumentor().instrument(tracer_provider=my_provider)
+```
+
+Build `my_provider` with `id_generator=dagster_otel.DeterministicRunIdGenerator()`, or
+`dagster-otel` logs a warning that a run can be split across traces. The provider stays set
+after `uninstrument()`: functions that were already wrapped keep sending to it.
 
 ## `multiprocess`/`k8s_job_executor`
 
