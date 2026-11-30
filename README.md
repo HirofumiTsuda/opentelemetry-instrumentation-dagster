@@ -12,6 +12,24 @@ and every `@op`/`@asset`/`@multi_asset`/`@asset_check`/`@dbt_assets` gets a
 span. No `@traced()` decorators, no code changes, no imports in your own
 pipeline files at all.
 
+```sh
+# before
+dagster dev -f definitions.py
+
+# after: the same command behind the launcher. definitions.py is not touched.
+OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 \
+opentelemetry-instrument dagster dev -f definitions.py
+```
+
+What you get in your tracing backend:
+
+- One span per step, named after the node Dagster runs (for example `warehouse__customers`).
+- Dagster's identity on every span: `dagster.run_id`, `dagster.job_name`, `dagster.step_key`, `dagster.retry_number`, and the asset keys.
+- A step's span is the child of its upstream step's span, even when steps run in different processes.
+- The steps of one run share one trace, so a run reads as one tree.
+- For `@dbt_assets`, a child span per dbt node and per dbt test.
+- Log lines written through `context.log` carry the span's `trace_id` and `span_id`, for a logger that reads them.
+
 Built on [`dagster-otel`](https://github.com/HirofumiTsuda/dagster-otel)
 (same author) -- that project does the actual span creation via an explicit
 `@traced()` decorator; this one's only job is applying it automatically
@@ -28,7 +46,9 @@ pipeline either.
 - [Installation](#installation)
 - [Quick Start](#quick-start)
 - [Usage](#usage)
+- [How it works](#how-it-works)
 - [What's covered](#whats-covered)
+- [When it does not apply](#when-it-does-not-apply)
 - [Configuration](#configuration)
 - [`multiprocess`/`k8s_job_executor`](#multiprocessk8s_job_executor)
 - [Compatibility](#compatibility)
@@ -114,6 +134,15 @@ The launcher works the same way in front of `dagster job execute`,
 `dagster-webserver`, `dagster-daemon`, or any other Dagster entry point --
 it's a drop-in prefix, not something specific to `dagster dev`.
 
+## How it works
+
+1. `opentelemetry-instrument` starts Python and calls `instrument()` before any of your code is imported. It finds this package through the standard `opentelemetry_instrumentor` entry point.
+2. `instrument()` wraps Dagster's own decorators (`dagster.op`, `dagster.asset`, `dagster.multi_asset`, `dagster.asset_check` and a few more) with [wrapt](https://wrapt.readthedocs.io/).
+3. When your `definitions.py` is imported, each decorator call goes through that wrapper first. The wrapper applies [`dagster_otel.traced()`](https://github.com/HirofumiTsuda/dagster-otel) to your compute function, then hands it to Dagster as usual.
+4. Dagster builds your ops and assets from the traced functions. Your files are unchanged, and the only parts of Dagster that are wrapped are those decorator factories.
+
+`@dbt_assets` needs no patch of its own. It calls `dagster.multi_asset` internally, and the wrapper recognizes that call and uses `dagster_otel.dbt.traced_dbt()` for it. See [docs/design.md](docs/design.md) for how.
+
 ## What's covered
 
 | Decorator | Status |
@@ -121,12 +150,12 @@ it's a drop-in prefix, not something specific to `dagster dev`.
 | `@op` | ✅ Patched -- bare and `@op(name=...)` forms |
 | `@asset` | ✅ Patched -- bare and `@asset(name=...)`/`key=`/`key_prefix=` forms |
 | `@multi_asset` | ✅ Patched |
-| `@asset_check` | ✅ Patched -- `@asset_check(asset=...)` and `@asset_check(asset=..., name=...)` forms. The span is named after the check's op, `<asset>_<check>`, the same as the step in Dagster's UI. |
+| `@asset_check` | ✅ Patched. The span is named `<asset>_<check>`, like the step in Dagster's UI. |
 | `@multi_asset_check` | ✅ Patched -- one span for the step, with every check it evaluates in `dagster.asset_check_keys` |
 | `@observable_source_asset` | ✅ Patched -- bare and parameterized forms; the span covers the observation function when an observation job runs it |
 | `@multi_observable_source_asset` | ✅ Patched |
-| `@dbt_assets` (`dagster_dbt`) | ✅ Patched -- detected via a call-stack check (not just "it calls `multi_asset` internally", since kwargs alone can't distinguish it from a hand-written `@multi_asset(specs=...)`) and dispatched to `dagster_otel.dbt.traced_dbt()`, matching a manual `@traced_dbt()`'s per-dbt-node child spans -- not just one span for the whole dbt run. See [docs/design.md](docs/design.md). |
-| `@graph_asset` / `@graph_multi_asset` | ⬜ Deliberately not patched -- its decorated function never receives a runtime `context` at all, so `@traced()` doesn't apply to it. Tracing the ops it composes (which already works, no changes needed) already covers everything that actually executes. See [docs/design.md](docs/design.md). |
+| `@dbt_assets` (`dagster_dbt`) | ✅ Patched. One span for the step, plus a child span per dbt node and per dbt test, as with a manual `@traced_dbt()`. |
+| `@graph_asset` / `@graph_multi_asset` | ⬜ Not patched on purpose. The function only composes ops and never runs as a step. The ops it composes are traced. |
 
 Across all of the above:
 
@@ -134,7 +163,15 @@ Across all of the above:
 - **Compute functions without a `context` parameter** (`@asset def x(): ...`) and **`async def` functions** (coroutines and async generators) are traced like any other.
 - **A function you already decorated with `@traced()`/`@traced_dbt()`** isn't wrapped a second time. Your own decorator, and its span name, win.
 
-All of this comes from `dagster-otel >= 0.5.0`, which this package requires.
+All of this comes from `dagster-otel >= 0.6.0`, which this package requires.
+
+## When it does not apply
+
+- **`dagster_dbt` was imported before `instrument()` ran.** `@dbt_assets` is then not traced, because `dagster_dbt` already holds a reference to the unpatched `multi_asset`. `instrument()` warns when it sees this. Start through `opentelemetry-instrument`, or call `instrument()` before importing `dagster_dbt`.
+- **`k8s_job_executor`.** Each step is a new Pod, so the launcher prefix cannot reach it. Bake the instrumentation into the image, see [below](#using-this-with-k8s_job_executor).
+- **You already have a `TracerProvider`.** A run with several independent root steps is split across traces unless that provider uses `dagster-otel`'s ID generator, see [Your own `TracerProvider`](#your-own-tracerprovider).
+- **`@graph_asset`.** Not patched, see the table above.
+- **`OTEL_EXPORTER_OTLP_ENDPOINT` is not set.** Spans are created but not sent anywhere, so nothing shows up in your backend.
 
 ## Configuration
 
@@ -224,7 +261,7 @@ full reasoning and the negative-control verification.
 ## Compatibility
 
 Depends on [`dagster-otel`](https://github.com/HirofumiTsuda/dagster-otel)
-`>= 0.5.0` and `dagster >= 1.10`, the same Dagster floor as that project
+`>= 0.6.0` and `dagster >= 1.10`, the same Dagster floor as that project
 ([dagster-otel#86](https://github.com/HirofumiTsuda/dagster-otel/issues/86)).
 CI runs the test suite against both the locked Dagster version and the newest
 1.10 patch, with its matching `dagster-dbt`. If you hit an incompatibility, [open an issue](https://github.com/HirofumiTsuda/opentelemetry-instrumentation-dagster/issues/new).
