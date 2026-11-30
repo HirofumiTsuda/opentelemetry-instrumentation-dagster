@@ -18,6 +18,11 @@ Built on [`dagster-otel`](https://github.com/HirofumiTsuda/dagster-otel)
 instead. See [docs/design.md](docs/design.md) for why they're two separate
 packages rather than one.
 
+For metrics (run counts and durations, schedules and sensors, asset status), see
+[`dagster-prometheus-exporter`](https://github.com/HirofumiTsuda/dagster-prometheus-exporter)
+(same author). It polls Dagster's GraphQL API, so it needs no change to your
+pipeline either.
+
 ## Table of Contents
 
 - [Installation](#installation)
