@@ -21,6 +21,10 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 \
 opentelemetry-instrument dagster dev -f definitions.py
 ```
 
+Here is that, for [`examples/daily_pipeline.py`](examples/daily_pipeline.py), a small pipeline with no `dagster_otel` and no `opentelemetry` import, opened in Jaeger: the trace of one run, one step with its Dagster attributes, and its parent and the link to its other upstream.
+
+![Jaeger: a cursor opens the trace of a Dagster job, then one step, then its references](https://raw.githubusercontent.com/HirofumiTsuda/opentelemetry-instrumentation-dagster/main/docs/images/trace-cursor.gif)
+
 What you get in your tracing backend:
 
 - One span per step, named after the node Dagster runs (for example `warehouse__customers`).
