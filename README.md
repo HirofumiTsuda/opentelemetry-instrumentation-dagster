@@ -1,4 +1,8 @@
+<div align="center">
+
 # opentelemetry-instrumentation-dagster
+
+### Traces for your Dagster pipelines, without changing a line of them.
 
 [![PyPI](https://img.shields.io/pypi/v/opentelemetry-instrumentation-dagster)](https://pypi.org/project/opentelemetry-instrumentation-dagster/)
 [![Python versions](https://img.shields.io/pypi/pyversions/opentelemetry-instrumentation-dagster)](https://pypi.org/project/opentelemetry-instrumentation-dagster/)
@@ -6,47 +10,60 @@
 [![CodeQL](https://github.com/HirofumiTsuda/opentelemetry-instrumentation-dagster/actions/workflows/codeql.yml/badge.svg)](https://github.com/HirofumiTsuda/opentelemetry-instrumentation-dagster/actions/workflows/codeql.yml)
 [![License: MIT](https://img.shields.io/github/license/HirofumiTsuda/opentelemetry-instrumentation-dagster)](LICENSE)
 
-Automatic tracing for [Dagster](https://dagster.io/) pipelines: `pip
-install`, run your pipeline through the `opentelemetry-instrument` launcher,
-and every `@op`/`@asset`/`@multi_asset`/`@asset_check`/`@dbt_assets` gets a
-span. No `@traced()` decorators, no code changes, no imports in your own
-pipeline files at all.
+**[Quick start](#quick-start)** · **[What you get](#what-you-get)** · **[How it works](#how-it-works)** · **[Kubernetes](#multiprocessk8s_job_executor)** · **[Design notes](docs/design.md)**
 
-```sh
-# before
-dagster dev -f definitions.py
-
-# after: the same command behind the launcher. definitions.py is not touched.
-OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 \
-opentelemetry-instrument dagster dev -f definitions.py
-```
-
-Here is that, for [`examples/daily_pipeline.py`](examples/daily_pipeline.py), a small pipeline with no `dagster_otel` and no `opentelemetry` import, opened in Jaeger: the trace of one run, with the run's own span on top, then one step with its Dagster attributes, its parent (the run) and the links to the steps it depends on.
+<br>
 
 ![Jaeger: a cursor opens the trace of a Dagster job, then one step, then its references](https://raw.githubusercontent.com/HirofumiTsuda/opentelemetry-instrumentation-dagster/main/docs/images/trace-cursor.gif)
 
-What you get in your tracing backend:
+<sub>A pipeline with no `dagster_otel` and no `opentelemetry` import ([`examples/daily_pipeline.py`](examples/daily_pipeline.py)), opened in Jaeger: the run on top, a step under it with its Dagster attributes, and the links to the steps it depends on.</sub>
 
-- One span per step, named after the node Dagster runs (for example `warehouse__customers`).
-- Dagster's identity on every span: `dagster.run_id`, `dagster.job_name`, `dagster.step_key`, `dagster.retry_number`, and the asset keys.
-- A span for the run itself, named `run <job name>`, with every step under it. What a step depends on is a span link, so a run with several roots or a fan-in reads the same as any other. This works even when the steps run in different processes or Pods. [Details](#one-span-for-the-whole-run).
-- The steps of one run share one trace, so a run reads as one tree.
-- For `@dbt_assets`, a child span per dbt node and per dbt test.
-- Log lines written through `context.log` carry the span's `trace_id` and `span_id`, for a logger that reads them.
+</div>
 
-Built on [`dagster-otel`](https://github.com/HirofumiTsuda/dagster-otel)
-(same author) -- that project does the actual span creation via an explicit
-`@traced()` decorator; this one's only job is applying it automatically
-instead. See [docs/design.md](docs/design.md) for why they're two separate
-packages rather than one.
+<br>
 
-For metrics (run counts and durations, schedules and sensors, asset status), see
-[`dagster-prometheus-exporter`](https://github.com/HirofumiTsuda/dagster-prometheus-exporter)
-(same author). It polls Dagster's GraphQL API, so it needs no change to your
-pipeline either.
+## One prefix, every step traced
+
+```diff
+- dagster dev -f definitions.py
++ opentelemetry-instrument dagster dev -f definitions.py
+```
+
+Install the package, set `OTEL_EXPORTER_OTLP_ENDPOINT`, and put the `opentelemetry-instrument` launcher in front of the command you already run. Every `@op`, `@asset`, `@multi_asset`, `@asset_check` and `@dbt_assets` gets a span. **No `@traced()` decorators, no imports, and `definitions.py` is not touched.**
+
+## What you get
+
+| | |
+| --- | --- |
+| 🌳 **A span for the run** | `run <job name>` on top, every step under it. A step's dependencies are span links, so a run with several roots or a fan-in reads like any other. [Details](#one-span-for-the-whole-run) |
+| 🔗 **One trace per run** | Across processes and across Kubernetes Pods. Steps in a Pod need the instrumentation baked into their image, see [Kubernetes](#multiprocessk8s_job_executor). |
+| 🏷️ **Dagster's identity on every span** | `dagster.run_id`, `dagster.job_name`, `dagster.step_key`, `dagster.retry_number`, and the asset keys. Names follow the node Dagster runs, such as `warehouse__customers`. |
+| 🧱 **dbt, node by node** | `@dbt_assets` gets a child span per dbt node and per dbt test, with the duration dbt itself measured. |
+| 📝 **Logs that find their span** | Lines written through `context.log` carry the span's `trace_id` and `span_id`, for a logger that reads them. |
+| 🔌 **Any OTLP backend** | Checked with Jaeger and Grafana Tempo. Configured with the standard `OTEL_*` variables. |
+
+The shape of a trace, for a job where `merge` needs both `root_a` and `root_b`:
+
+```mermaid
+graph TD
+    run["run my_job"] --> root_a
+    run --> root_b
+    run --> merge
+    root_a -.->|link| merge
+    root_b -.->|link| merge
+```
+
+## The family
+
+| Project | Does |
+| --- | --- |
+| **opentelemetry-instrumentation-dagster** (this one) | Traces, zero code: applies `dagster-otel` to your decorators for you. |
+| [`dagster-otel`](https://github.com/HirofumiTsuda/dagster-otel) | The tracing itself, with an explicit `@traced()` decorator for people who want to see it in their code. This package is built on it. See [docs/design.md](docs/design.md) for why they are two packages. |
+| [`dagster-prometheus-exporter`](https://github.com/HirofumiTsuda/dagster-prometheus-exporter) | Metrics: run counts and durations, schedules and sensors, asset status. It polls Dagster's GraphQL API, so it needs no change to your pipeline either. |
 
 ## Table of Contents
 
+- [What you get](#what-you-get)
 - [Installation](#installation)
 - [Quick Start](#quick-start)
 - [Usage](#usage)
