@@ -7,52 +7,41 @@ a run span (`dagster_otel`'s `run_span_enabled`). So patching that property is e
 and it is the same in every process, provided each process is instrumented.
 
 A plain `property` replacement, not wrapt: wrapt wraps callables, and this is a
-descriptor. The original is kept so `uninstrument()` can put it back.
+descriptor. The instrumentor owns one `ExecutorSwap`, which keeps the original so
+`uninstrument()` can put it back.
 """
-
-from typing import Any
 
 from dagster_otel import traced_executor
 
 from dagster import ExecutorDefinition, JobDefinition
 
-_original: Any = None
 
-#: `executor_def` is read many times per run and `traced_executor()` builds a new
-#: definition each time, so remember the result for each original. The original is
-#: kept in the value, which keeps its `id()` from being reused.
-_wrapped: dict[int, tuple[ExecutorDefinition, ExecutorDefinition]] = {}
-
-
-def _swapped(original: ExecutorDefinition) -> ExecutorDefinition:
-    cached = _wrapped.get(id(original))
-    if cached is not None:
-        return cached[1]
+def _traced(original: ExecutorDefinition) -> ExecutorDefinition:
+    # Cheap (about 2 microseconds) and read a few times per run, so not cached.
     try:
-        wrapped = traced_executor(original)
+        return traced_executor(original)
     except ValueError:
         # An executor with no creation function cannot be wrapped. Leave it alone.
-        wrapped = original
-    _wrapped[id(original)] = (original, wrapped)
-    return wrapped
+        return original
 
 
-def _install_executor_swap() -> None:
-    global _original
-    if _original is not None:
-        return
-    _original = JobDefinition.__dict__["executor_def"]
+class ExecutorSwap:
+    def __init__(self) -> None:
+        self._original: property | None = None
 
-    def executor_def(self: JobDefinition) -> ExecutorDefinition:
-        return _swapped(_original.fget(self))
+    def install(self) -> None:
+        if self._original is not None:
+            return
+        original = JobDefinition.__dict__["executor_def"]
+        self._original = original
 
-    JobDefinition.executor_def = property(executor_def, doc=_original.__doc__)  # type: ignore[method-assign,assignment]
+        def executor_def(job: JobDefinition) -> ExecutorDefinition:
+            return _traced(original.fget(job))
 
+        JobDefinition.executor_def = property(executor_def, doc=original.__doc__)  # type: ignore[method-assign,assignment]
 
-def _remove_executor_swap() -> None:
-    global _original
-    if _original is None:
-        return
-    JobDefinition.executor_def = _original  # type: ignore[method-assign,assignment]
-    _original = None
-    _wrapped.clear()
+    def remove(self) -> None:
+        if self._original is None:
+            return
+        JobDefinition.executor_def = self._original  # type: ignore[method-assign,assignment]
+        self._original = None

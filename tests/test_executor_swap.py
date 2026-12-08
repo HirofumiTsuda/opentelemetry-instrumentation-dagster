@@ -134,13 +134,12 @@ def test_uninstrument_puts_the_original_property_back(instrumentor: DagsterInstr
     assert dagster.JobDefinition.__dict__["executor_def"] is original
 
 
-def test_instrumenting_twice_does_not_stack_the_swap(
-    instrumentor: DagsterInstrumentor, spans: InMemorySpanExporter
-) -> None:
-    original = dagster.JobDefinition.__dict__["executor_def"]
-    instrumentor.instrument()
-    from opentelemetry.instrumentation.dagster._executor import _install_executor_swap
+def test_installing_the_swap_twice_does_not_stack_it() -> None:
+    from opentelemetry.instrumentation.dagster._executor import ExecutorSwap
 
-    _install_executor_swap()
-    instrumentor.uninstrument()
+    original = dagster.JobDefinition.__dict__["executor_def"]
+    swap = ExecutorSwap()
+    swap.install()
+    swap.install()
+    swap.remove()
     assert dagster.JobDefinition.__dict__["executor_def"] is original

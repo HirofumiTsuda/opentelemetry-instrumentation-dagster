@@ -472,9 +472,9 @@ passed between processes: each process imports the same definitions and, being i
 swaps the same way.
 
 `_executor.py` replaces the `property` on the class (wrapt wraps callables, not descriptors)
-with one that returns `traced_executor(original)`, remembers the result per original (it is read
-many times per run, and `traced_executor()` builds a new definition each call), and keeps the
-original so `uninstrument()` restores it. `traced_executor()` returns an already-wrapped
+with one that returns `traced_executor(original)`. It builds a new definition on each read, about
+2 microseconds, so there is no cache. The instrumentor's own `ExecutorSwap` object keeps the
+original so `uninstrument()` restores it; there is no module-level state. `traced_executor()` returns an already-wrapped
 definition as it is, so a user who wrapped their own is not wrapped twice. An executor with no
 creation function cannot be wrapped and is left alone.
 

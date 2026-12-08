@@ -31,7 +31,7 @@ from opentelemetry.instrumentation.utils import unwrap
 
 import dagster
 
-from ._executor import _install_executor_swap, _remove_executor_swap
+from ._executor import ExecutorSwap
 from ._wrapping import _wrap_decorator_factory
 from .version import __version__
 
@@ -73,6 +73,10 @@ def _run_span_wanted(kwargs: dict[str, Any]) -> bool:
 
 
 class DagsterInstrumentor(BaseInstrumentor):
+    def __init__(self) -> None:
+        super().__init__()
+        self._executor_swap = ExecutorSwap()
+
     def instrumentation_dependencies(self):
         # Must match pyproject.toml's dagster floor -- see its comment there.
         return ("dagster >= 1.10",)
@@ -117,9 +121,9 @@ class DagsterInstrumentor(BaseInstrumentor):
         # the instrumentation, which `opentelemetry-instrument` and a baked-in
         # sitecustomize already give them.
         if _run_span_wanted(kwargs):
-            _install_executor_swap()
+            self._executor_swap.install()
 
     def _uninstrument(self, **kwargs: Any) -> None:
         for name in _PATCHED_DECORATORS:
             unwrap(dagster, name)
-        _remove_executor_swap()
+        self._executor_swap.remove()
