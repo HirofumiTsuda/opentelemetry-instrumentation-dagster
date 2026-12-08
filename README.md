@@ -5,10 +5,20 @@
 ### Traces for your Dagster pipelines, without changing a line of them.
 
 [![PyPI](https://img.shields.io/pypi/v/opentelemetry-instrumentation-dagster)](https://pypi.org/project/opentelemetry-instrumentation-dagster/)
+[![Downloads](https://img.shields.io/pypi/dm/opentelemetry-instrumentation-dagster)](https://pypi.org/project/opentelemetry-instrumentation-dagster/)
 [![Python versions](https://img.shields.io/pypi/pyversions/opentelemetry-instrumentation-dagster)](https://pypi.org/project/opentelemetry-instrumentation-dagster/)
+[![Release](https://img.shields.io/github/v/release/HirofumiTsuda/opentelemetry-instrumentation-dagster)](https://github.com/HirofumiTsuda/opentelemetry-instrumentation-dagster/releases)
+[![Stars](https://img.shields.io/github/stars/HirofumiTsuda/opentelemetry-instrumentation-dagster?style=flat)](https://github.com/HirofumiTsuda/opentelemetry-instrumentation-dagster/stargazers)
+
 [![CI](https://github.com/HirofumiTsuda/opentelemetry-instrumentation-dagster/actions/workflows/ci.yml/badge.svg)](https://github.com/HirofumiTsuda/opentelemetry-instrumentation-dagster/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/HirofumiTsuda/opentelemetry-instrumentation-dagster/actions/workflows/codeql.yml/badge.svg)](https://github.com/HirofumiTsuda/opentelemetry-instrumentation-dagster/actions/workflows/codeql.yml)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+[![Typed](https://img.shields.io/badge/typing-py.typed-2a6db2)](https://peps.python.org/pep-0561/)
+[![Last commit](https://img.shields.io/github/last-commit/HirofumiTsuda/opentelemetry-instrumentation-dagster)](https://github.com/HirofumiTsuda/opentelemetry-instrumentation-dagster/commits/main)
 [![License: MIT](https://img.shields.io/github/license/HirofumiTsuda/opentelemetry-instrumentation-dagster)](LICENSE)
+
+[![Dagster](https://img.shields.io/badge/dagster-%E2%89%A5%201.10-5B5BD6)](https://dagster.io/)
+[![OpenTelemetry](https://img.shields.io/badge/OpenTelemetry-OTLP-425CC7)](https://opentelemetry.io/)
 
 **[Quick start](#quick-start)** · **[What you get](#what-you-get)** · **[How it works](#how-it-works)** · **[Kubernetes](#multiprocessk8s_job_executor)** · **[Design notes](docs/design.md)**
 
