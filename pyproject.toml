@@ -116,6 +116,7 @@ Home = "https://github.com/HirofumiTsuda/opentelemetry-instrumentation-dagster"
 Source = "https://github.com/HirofumiTsuda/opentelemetry-instrumentation-dagster"
 Issues = "https://github.com/HirofumiTsuda/opentelemetry-instrumentation-dagster/issues"
 Documentation = "https://github.com/HirofumiTsuda/opentelemetry-instrumentation-dagster#readme"
+Article = "https://dev.to/hirofumi_tsuda/zero-code-opentelemetry-tracing-for-dagster-3h6i"
 
 [tool.hatch.version]
 path = "src/opentelemetry/instrumentation/dagster/version.py"
