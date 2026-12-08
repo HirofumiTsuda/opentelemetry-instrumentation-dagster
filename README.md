@@ -40,7 +40,7 @@ Install the package, set `OTEL_EXPORTER_OTLP_ENDPOINT`, and put the `opentelemet
 | 🏷️ **Dagster's identity on every span** | `dagster.run_id`, `dagster.job_name`, `dagster.step_key`, `dagster.retry_number`, and the asset keys. Names follow the node Dagster runs, such as `warehouse__customers`. |
 | 🧱 **dbt, node by node** | `@dbt_assets` gets a child span per dbt node and per dbt test, with the duration dbt itself measured. |
 | 📝 **Logs that find their span** | Lines written through `context.log` carry the span's `trace_id` and `span_id`, for a logger that reads them. |
-| 🔌 **Any OTLP backend** | Checked with Jaeger and Grafana Tempo. Configured with the standard `OTEL_*` variables. |
+| 🔌 **Any OTLP backend** | Exports OTLP, configured with the standard `OTEL_*` variables. Checked against Jaeger. |
 
 The shape of a trace, for a job where `merge` needs both `root_a` and `root_b`:
 
