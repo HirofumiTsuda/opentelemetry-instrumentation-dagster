@@ -782,7 +782,7 @@ wheels = [
 
 [[package]]
 name = "dagster-otel"
-version = "0.6.1"
+version = "0.7.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "dagster" },
@@ -791,9 +791,9 @@ dependencies = [
     { name = "opentelemetry-exporter-otlp-proto-http" },
     { name = "opentelemetry-sdk" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/1f/49/87ca5aa006804f6e31a4f4383ff5f6101232369852f39f0b0e3f34b73917/dagster_otel-0.6.1.tar.gz", hash = "sha256:243bab32e4a3081cb739fcea20027e935c656a605a6269c698ee69d46dd995ed", size = 785409, upload-time = "2026-11-30T05:58:34.37Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ff/10/ce2deb61f585de7c08333e3f294b0019716e12bcf777a5b00e37529c673c/dagster_otel-0.7.0.tar.gz", hash = "sha256:97e3c28c534a04dd0b9c36d426c4fccd617634602b5063986bb4724591b6fb93", size = 1102239, upload-time = "2026-12-08T01:56:41.2Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/9a/a0/85ea864fd20cecfb8aa4a884ee13e14a110714ec3aa30ee10502e97d345d/dagster_otel-0.6.1-py3-none-any.whl", hash = "sha256:fdff9cf57c0d0c27a22515d1cac7e5c20163e8d280ff4d9063fb8f87f9f47b30", size = 47243, upload-time = "2026-11-30T05:58:33.16Z" },
+    { url = "https://files.pythonhosted.org/packages/29/04/3148aecf7f8142597486364b9e8614381d7e4f695726b57ad37a41e833e3/dagster_otel-0.7.0-py3-none-any.whl", hash = "sha256:05c219aa71182d7400b531fe13084347962c40a1e9c983b0109253265369ec19", size = 55203, upload-time = "2026-12-08T01:56:40.022Z" },
 ]
 
 [[package]]
@@ -2346,7 +2346,7 @@ test = [
 [package.metadata]
 requires-dist = [
     { name = "dagster", specifier = ">=1.10" },
-    { name = "dagster-otel", specifier = ">=0.6.0" },
+    { name = "dagster-otel", specifier = ">=0.7.0" },
     { name = "opentelemetry-instrumentation" },
     { name = "wrapt" },
 ]

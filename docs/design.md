@@ -457,3 +457,41 @@ and the `@dbt_assets` dispatch tests. Without dagster-dbt installed, only the 4
 dbt tests fail, on `ModuleNotFoundError`. CI's new `test-dagster-floor` job runs the
 same setup.
 
+
+
+## Swapping every job's executor for `traced_executor()` (Issue #59)
+
+dagster-otel 0.7.0's `traced_executor()` gives a run a root span, but the user has to wrap the
+executor in `definitions.py`. This package exists so they do not edit that file.
+
+Two things read the executor, and both go through `JobDefinition.executor_def`: the run
+worker (`context_creation_job` builds the executor from `job_def.executor_def`), and a step,
+which asks dagster-otel's `run_span_enabled()`, which is `isinstance(job_def.executor_def,
+_TracedExecutorDefinition)`. So replacing that one property is enough, and nothing has to be
+passed between processes: each process imports the same definitions and, being instrumented,
+swaps the same way.
+
+`_executor.py` replaces the `property` on the class (wrapt wraps callables, not descriptors)
+with one that returns `traced_executor(original)`. It builds a new definition on each read, about
+2 microseconds, so there is no cache. The instrumentor's own `ExecutorSwap` object keeps the
+original so `uninstrument()` restores it; there is no module-level state. `traced_executor()` returns an already-wrapped
+definition as it is, so a user who wrapped their own is not wrapped twice. An executor with no
+creation function cannot be wrapped and is left alone.
+
+Checked against a real `multiprocess` run under `opentelemetry-instrument` with an OTLP exporter
+to Jaeger, a job (`a`, `b` -> `merge`) in a plain file with no `dagster_otel` import:
+
+| `OTEL_PYTHON_DAGSTER_RUN_SPAN` | trace |
+| --- | --- |
+| unset / `true` | 1 trace: `run j` (root), `a`, `b`, `merge` all children of it; `merge` links `a` and `b` |
+| `false` | 1 trace: `a`, `b` roots; `merge` child of `a`, linked to `b` |
+
+Two consequences worth knowing. `execute_in_process()` runs now get a run span too, since the
+in-process executor goes through the same property; the existing tests turn the swap off in
+`conftest.py` for that reason, and `tests/test_executor_swap.py` covers it. And the swap is on
+by default, so the trace shape changes for existing users when they upgrade; there is a switch,
+and the package is young.
+
+Not covered here: `k8s_job_executor` with `K8sRunLauncher`, which needs the run pod
+instrumented and given the `OTEL_*` variables (dagster-otel's `dev/kubernetes/` checks that setup
+without this package).

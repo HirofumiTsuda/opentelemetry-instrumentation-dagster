@@ -144,6 +144,7 @@ it's a drop-in prefix, not something specific to `dagster dev`.
 2. `instrument()` wraps Dagster's own decorators (`dagster.op`, `dagster.asset`, `dagster.multi_asset`, `dagster.asset_check` and a few more) with [wrapt](https://wrapt.readthedocs.io/).
 3. When your `definitions.py` is imported, each decorator call goes through that wrapper first. The wrapper applies [`dagster_otel.traced()`](https://github.com/HirofumiTsuda/dagster-otel) to your compute function, then hands it to Dagster as usual.
 4. Dagster builds your ops and assets from the traced functions. Your files are unchanged, and the only parts of Dagster that are wrapped are those decorator factories.
+5. `instrument()` also replaces `JobDefinition.executor_def`, the one place Dagster reads a job's executor from, so each job runs under [`dagster_otel.traced_executor()`](https://github.com/HirofumiTsuda/dagster-otel#one-span-for-the-whole-run-optional) wrapped around its own executor. That gives each run [a span of its own](#one-span-for-the-whole-run), without `traced_executor` appearing in your files either.
 
 `@dbt_assets` needs no patch of its own. It calls `dagster.multi_asset` internally, and the wrapper recognizes that call and uses `dagster_otel.dbt.traced_dbt()` for it. See [docs/design.md](docs/design.md) for how.
 
@@ -167,7 +168,24 @@ Across all of the above:
 - **Compute functions without a `context` parameter** (`@asset def x(): ...`) and **`async def` functions** (coroutines and async generators) are traced like any other.
 - **A function you already decorated with `@traced()`/`@traced_dbt()`** isn't wrapped a second time. Your own decorator, and its span name, win.
 
-All of this comes from `dagster-otel >= 0.6.0`, which this package requires.
+All of this comes from `dagster-otel >= 0.7.0`, which this package requires.
+
+## One span for the whole run
+
+Every run gets a root span named `run <job name>` (`run <asset keys>` for an implicit asset job), and every traced step is its child. What a step depends on is a span `Link`, so a run with several roots or a fan-in reads the same as any other. Nothing in your files changes: `instrument()` does what `Definitions(executor=traced_executor(...))` would, for every job, including a job that sets its own `executor_def`.
+
+```
+run customers                      <- the run, from its start to its end
+├── raw_customers                  <- a step; links to what it depends on
+└── customers
+```
+
+- **Every process of the run has to be instrumented.** The run worker emits the run span, and each step looks at its own job definition to see that the run has one. Under `opentelemetry-instrument` and a baked-in `sitecustomize`, as above, they all are. Under `K8sRunLauncher` the run pod needs the instrumentation and the `OTEL_*` variables too, not only the step pods.
+- **A step in a process that is not instrumented** is not traced at all, as before. A run worker that is not instrumented gives a run with no run span.
+- **An executor you already wrapped** in `traced_executor()` is used as it is, not wrapped twice.
+- **`execute_in_process()`** runs also get a run span now, since they go through the same property.
+- **To turn it off**, set `OTEL_PYTHON_DAGSTER_RUN_SPAN=false`, or call `instrument(run_span=False)`. The keyword wins over the variable. Traces then have no run span, and a step is the child of its upstream step.
+- **If the run worker dies** (OOM, node loss), the run span is never exported. The steps' spans are.
 
 ## When it does not apply
 
@@ -187,6 +205,7 @@ nothing this package adds on top:
 | `OTEL_SERVICE_NAME` | Names your service in the trace backend. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` (or `..._TRACES_ENDPOINT`) | Where to send spans (e.g. `http://localhost:4317`). Required -- without one of these set, no real exporter is attached at all. |
 | `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL` / `..._PROTOCOL` | Transport to export over: `grpc` (default) or `http/protobuf`. |
+| `OTEL_PYTHON_DAGSTER_RUN_SPAN` | `false` turns off the [run span](#one-span-for-the-whole-run). Defaults to on. |
 | `OTEL_SDK_DISABLED` | Set to `true` to turn tracing off. Your functions run as they are: no spans, no run tags, no run-storage lookups (`dagster-otel` 0.5.2 and later). |
 
 See [`dagster-otel`'s own README](https://github.com/HirofumiTsuda/dagster-otel#configuration)
