@@ -67,7 +67,10 @@ dependencies = [
     # >= 0.6.0 for `configure(tracer_provider=...)` (dagster-otel#92), which
     # `instrument(tracer_provider=...)` forwards to, and for the
     # `OTEL_PYTHON_ID_GENERATOR=dagster_otel` entry point (dagster-otel#87).
-    "dagster-otel >= 0.6.0",
+    #
+    # >= 0.7.0 for `traced_executor()` (dagster-otel#136), which the instrumentor
+    # applies to every job's executor, and for its tag-free steps (dagster-otel#138).
+    "dagster-otel >= 0.7.0",
     # Same floor as dagster-otel (dagster-otel#86): its own `dagster >= 1.5` was
     # never true (import fails below 1.10), and this package can't work without it.
     # Also what instrumentation_dependencies() reports, so `opentelemetry-instrument`

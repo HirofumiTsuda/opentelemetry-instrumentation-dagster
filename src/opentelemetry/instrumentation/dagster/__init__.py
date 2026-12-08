@@ -14,6 +14,7 @@ README.md's "graph_asset is out of scope" section for why applying traced()
 there would be actively wrong, not just unnecessary.
 """
 
+import os
 import sys
 import warnings
 from typing import Any
@@ -30,6 +31,7 @@ from opentelemetry.instrumentation.utils import unwrap
 
 import dagster
 
+from ._executor import _install_executor_swap, _remove_executor_swap
 from ._wrapping import _wrap_decorator_factory
 from .version import __version__
 
@@ -53,6 +55,21 @@ _PATCHED_DECORATORS = (
     "observable_source_asset",
     "multi_observable_source_asset",
 )
+
+
+#: Set to `false` (or `0`/`no`/`off`) to keep the executors as they are: no run span.
+RUN_SPAN_ENV_VAR = "OTEL_PYTHON_DAGSTER_RUN_SPAN"
+
+
+def _run_span_wanted(kwargs: dict[str, Any]) -> bool:
+    if "run_span" in kwargs:
+        return bool(kwargs["run_span"])
+    return os.environ.get(RUN_SPAN_ENV_VAR, "true").strip().lower() not in {
+        "false",
+        "0",
+        "no",
+        "off",
+    }
 
 
 class DagsterInstrumentor(BaseInstrumentor):
@@ -94,6 +111,15 @@ class DagsterInstrumentor(BaseInstrumentor):
         for name in _PATCHED_DECORATORS:
             wrapt.wrap_function_wrapper("dagster", name, _wrap_decorator_factory)
 
+        # Every job's executor becomes dagster_otel.traced_executor(<its own executor>),
+        # so each run gets a run-level root span without touching definitions.py. It is
+        # read in every process of the run (run worker, each step), so all of them need
+        # the instrumentation, which `opentelemetry-instrument` and a baked-in
+        # sitecustomize already give them.
+        if _run_span_wanted(kwargs):
+            _install_executor_swap()
+
     def _uninstrument(self, **kwargs: Any) -> None:
         for name in _PATCHED_DECORATORS:
             unwrap(dagster, name)
+        _remove_executor_swap()
