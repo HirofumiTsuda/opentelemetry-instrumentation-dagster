@@ -111,7 +111,7 @@ def record() -> None:
         page.mouse.move(*here)
         shot(page, 1100)  # the search result: one trace
 
-        row = page.get_by_text(f"{SERVICE}: raw_customers").first
+        row = page.get_by_text(f"{SERVICE}: run daily_job").first
         here = move_to(page, here, center(row), steps=11)
         shot(page, 450)
         click(page)
