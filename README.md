@@ -21,7 +21,7 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 \
 opentelemetry-instrument dagster dev -f definitions.py
 ```
 
-Here is that, for [`examples/daily_pipeline.py`](examples/daily_pipeline.py), a small pipeline with no `dagster_otel` and no `opentelemetry` import, opened in Jaeger: the trace of one run, one step with its Dagster attributes, and its parent and the link to its other upstream.
+Here is that, for [`examples/daily_pipeline.py`](examples/daily_pipeline.py), a small pipeline with no `dagster_otel` and no `opentelemetry` import, opened in Jaeger: the trace of one run, with the run's own span on top, then one step with its Dagster attributes, its parent (the run) and the links to the steps it depends on.
 
 ![Jaeger: a cursor opens the trace of a Dagster job, then one step, then its references](https://raw.githubusercontent.com/HirofumiTsuda/opentelemetry-instrumentation-dagster/main/docs/images/trace-cursor.gif)
 
@@ -29,7 +29,7 @@ What you get in your tracing backend:
 
 - One span per step, named after the node Dagster runs (for example `warehouse__customers`).
 - Dagster's identity on every span: `dagster.run_id`, `dagster.job_name`, `dagster.step_key`, `dagster.retry_number`, and the asset keys.
-- A step's span is the child of its upstream step's span, even when steps run in different processes.
+- A span for the run itself, named `run <job name>`, with every step under it. What a step depends on is a span link, so a run with several roots or a fan-in reads the same as any other. This works even when the steps run in different processes or Pods. [Details](#one-span-for-the-whole-run).
 - The steps of one run share one trace, so a run reads as one tree.
 - For `@dbt_assets`, a child span per dbt node and per dbt test.
 - Log lines written through `context.log` carry the span's `trace_id` and `span_id`, for a logger that reads them.
@@ -52,6 +52,7 @@ pipeline either.
 - [Usage](#usage)
 - [How it works](#how-it-works)
 - [What's covered](#whats-covered)
+- [One span for the whole run](#one-span-for-the-whole-run)
 - [When it does not apply](#when-it-does-not-apply)
 - [Configuration](#configuration)
 - [`multiprocess`/`k8s_job_executor`](#multiprocessk8s_job_executor)
@@ -134,6 +135,8 @@ def my_job():
     downstream_op(upstream_op())
 ```
 
+A run of `my_job` is one trace: a `run my_job` span, with `upstream_op` and `downstream_op` under it, and `downstream_op` linked to `upstream_op`. See [One span for the whole run](#one-span-for-the-whole-run).
+
 The launcher works the same way in front of `dagster job execute`,
 `dagster-webserver`, `dagster-daemon`, or any other Dagster entry point --
 it's a drop-in prefix, not something specific to `dagster dev`.
@@ -191,6 +194,7 @@ run customers                      <- the run, from its start to its end
 
 - **`dagster_dbt` was imported before `instrument()` ran.** `@dbt_assets` is then not traced, because `dagster_dbt` already holds a reference to the unpatched `multi_asset`. `instrument()` warns when it sees this. Start through `opentelemetry-instrument`, or call `instrument()` before importing `dagster_dbt`.
 - **`k8s_job_executor`.** Each step is a new Pod, so the launcher prefix cannot reach it. Bake the instrumentation into the image, see [below](#using-this-with-k8s_job_executor).
+- **A process of the run that is not instrumented.** The run span is emitted by the run worker and each step reads its own job definition, so all of them need the instrumentation, see [One span for the whole run](#one-span-for-the-whole-run).
 - **You already have a `TracerProvider`.** A run with several independent root steps is split across traces unless that provider uses `dagster-otel`'s ID generator, see [Your own `TracerProvider`](#your-own-tracerprovider).
 - **`@graph_asset`.** Not patched, see the table above.
 - **`OTEL_EXPORTER_OTLP_ENDPOINT` is not set.** Spans are created but not sent anywhere, so nothing shows up in your backend.
@@ -274,6 +278,8 @@ venv at a path you already know ahead of time -- `find /path/to/venv
 an alternative to copying the file at all, if that fits your deployment
 better.)
 
+The run itself needs the same set-up. With `K8sRunLauncher`, the run worker is a Pod of its own, and it emits the run span, so it takes the same image and the `OTEL_*` variables, not only the step Pods. Without them the steps are traced and the run has no run span.
+
 [`dev/kubernetes/`](dev/kubernetes/) is a complete, real-cluster-verified
 example of this exact pattern (`Dockerfile`, `kind` manifests, RBAC) --
 written as this project's own verification harness, not a
@@ -284,7 +290,7 @@ full reasoning and the negative-control verification.
 ## Compatibility
 
 Depends on [`dagster-otel`](https://github.com/HirofumiTsuda/dagster-otel)
-`>= 0.6.0` and `dagster >= 1.10`, the same Dagster floor as that project
+`>= 0.7.0` and `dagster >= 1.10`, the same Dagster floor as that project
 ([dagster-otel#86](https://github.com/HirofumiTsuda/dagster-otel/issues/86)).
 CI runs the test suite against both the locked Dagster version and the newest
 1.10 patch, with its matching `dagster-dbt`. If you hit an incompatibility, [open an issue](https://github.com/HirofumiTsuda/opentelemetry-instrumentation-dagster/issues/new).
@@ -318,6 +324,7 @@ for bugs, missing coverage, or a backend that doesn't work as expected.
 - [x] Verify `@dbt_assets` end-to-end against a real dbt project ([#6](https://github.com/HirofumiTsuda/opentelemetry-instrumentation-dagster/issues/6), [#28](https://github.com/HirofumiTsuda/opentelemetry-instrumentation-dagster/issues/28))
 - [x] Dispatch `@dbt_assets` calls to `traced_dbt()` for per-dbt-node span granularity ([#14](https://github.com/HirofumiTsuda/opentelemetry-instrumentation-dagster/issues/14))
 - [x] Test that exceptions propagate correctly through the patched decorator ([#11](https://github.com/HirofumiTsuda/opentelemetry-instrumentation-dagster/issues/11))
+- [x] A span for each run, by swapping every job's executor for `dagster-otel`'s `traced_executor()` ([#59](https://github.com/HirofumiTsuda/opentelemetry-instrumentation-dagster/issues/59))
 - [ ] Combined demo: `dagster-prometheus-exporter` metrics + zero-code traces, through Grafana Tempo ([#24](https://github.com/HirofumiTsuda/opentelemetry-instrumentation-dagster/issues/24))
 - [ ] Test the parameterized-decorator-without-name dispatch branch ([#10](https://github.com/HirofumiTsuda/opentelemetry-instrumentation-dagster/issues/10))
 - [ ] Test `uninstrument()` for `@asset`/`@multi_asset`, not just `@op` ([#9](https://github.com/HirofumiTsuda/opentelemetry-instrumentation-dagster/issues/9))
