@@ -2,7 +2,7 @@
 
 # opentelemetry-instrumentation-dagster
 
-### Traces for your Dagster pipelines, without changing a line of them.
+### OpenTelemetry tracing and observability for your Dagster pipelines, without changing a line of them.
 
 [![PyPI](https://img.shields.io/pypi/v/opentelemetry-instrumentation-dagster)](https://pypi.org/project/opentelemetry-instrumentation-dagster/)
 [![Downloads](https://img.shields.io/pypi/dm/opentelemetry-instrumentation-dagster)](https://pypi.org/project/opentelemetry-instrumentation-dagster/)

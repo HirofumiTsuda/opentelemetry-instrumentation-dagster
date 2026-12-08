@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "opentelemetry-instrumentation-dagster"
 dynamic = ["version"]
-description = "Auto-instrumentation for Dagster ops/assets, no @traced() decorator required -- the opt-in companion to dagster-otel"
+description = "OpenTelemetry auto-instrumentation and observability for Dagster ops/assets, no @traced() decorator required -- the opt-in companion to dagster-otel"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
