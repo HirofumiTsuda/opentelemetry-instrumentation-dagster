@@ -143,3 +143,54 @@ def test_installing_the_swap_twice_does_not_stack_it() -> None:
     swap.install()
     swap.remove()
     assert dagster.JobDefinition.__dict__["executor_def"] is original
+
+
+def build_graph_asset_job() -> dagster.JobDefinition:
+    # Built after instrument(), and with no `@traced()` anywhere: the spans come from the
+    # patched decorators and the swapped executor alone.
+    @dagster.op
+    def ga_extract() -> int:
+        return 1
+
+    @dagster.op
+    def ga_transform(x: int) -> int:
+        return x + 1
+
+    @dagster.graph_asset
+    def my_graph_asset() -> int:
+        return ga_transform(ga_extract())
+
+    @dagster.asset
+    def ga_downstream(my_graph_asset: int) -> int:
+        return my_graph_asset
+
+    return dagster.Definitions(
+        assets=[my_graph_asset, ga_downstream],
+        jobs=[dagster.define_asset_job("ga_job", executor_def=dagster.in_process_executor)],
+    ).resolve_job_def("ga_job")
+
+
+def test_a_graph_asset_gets_a_span_between_the_run_and_its_ops(
+    instrumentor: DagsterInstrumentor, spans: InMemorySpanExporter
+) -> None:
+    """dagster-otel 0.8.0 (#139): the graph span comes with the swapped-in executor, and
+    the Links to what a step depends on are still there (#141 only drops the ones that
+    would point at an untraced step, and here every step is traced)."""
+    instrumentor.instrument()
+    _run(build_graph_asset_job)
+    by_name = _by_name(spans)
+    run, graph = by_name["run ga_job"], by_name["graph my_graph_asset"]
+
+    assert graph.parent is not None and graph.parent.span_id == run.context.span_id
+    for step in ("ga_extract", "ga_transform"):
+        parent = by_name[step].parent
+        assert parent is not None and parent.span_id == graph.context.span_id, step
+    parent = by_name["ga_downstream"].parent
+    assert parent is not None and parent.span_id == run.context.span_id
+
+    assert {link.context.span_id for link in by_name["ga_transform"].links} == {
+        by_name["ga_extract"].context.span_id
+    }
+    assert {link.context.span_id for link in by_name["ga_downstream"].links} == {
+        by_name["ga_transform"].context.span_id
+    }

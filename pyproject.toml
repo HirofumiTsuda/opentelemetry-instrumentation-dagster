@@ -70,7 +70,12 @@ dependencies = [
     #
     # >= 0.7.0 for `traced_executor()` (dagster-otel#136), which the instrumentor
     # applies to every job's executor, and for its tag-free steps (dagster-otel#138).
-    "dagster-otel >= 0.7.0",
+    #
+    # >= 0.8.0 for the graph spans under the run span (dagster-otel#139), which this
+    # package gets by swapping in `traced_executor()`, and for the partition attributes
+    # (dagster-otel#36). Its `Link`s to untraced upstream steps are gone too
+    # (dagster-otel#141), which nothing here depends on: every step is patched.
+    "dagster-otel >= 0.8.0",
     # Same floor as dagster-otel (dagster-otel#86): its own `dagster >= 1.5` was
     # never true (import fails below 1.10), and this package can't work without it.
     # Also what instrumentation_dependencies() reports, so `opentelemetry-instrument`
