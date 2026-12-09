@@ -194,6 +194,14 @@ targets; `graph_asset` needs to pass through completely unpatched. (Tracing a
 each of the individual `@op`s it composes -- those really do run with a
 `context` at execution time.)
 
+Since dagster-otel 0.8.0 (dagster-otel#139), under the run span the graph itself also
+has a span: the run worker emits one `graph <name>` span per graph that ran a step,
+from the step events in the event log, and a step finds its parent from its own node
+handle. Nothing here patches the graph: it comes with the `traced_executor()` this
+package already swaps in, and shows up on a job that only has this package's patched
+ops, with no `@traced()` written. `tests/test_executor_swap.py` pins that, with the
+Links between the ops still there.
+
 ### `multi_asset` covers `@dbt_assets` for free -- but only at `traced()`'s granularity
 
 `dagster_dbt.dbt_assets` (checked `dagster_dbt/asset_decorator.py`) isn't its
