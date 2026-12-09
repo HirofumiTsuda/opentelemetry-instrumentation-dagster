@@ -70,6 +70,7 @@ graph TD
 | **opentelemetry-instrumentation-dagster** (this one) | Traces, zero code: applies `dagster-otel` to your decorators for you. |
 | [`dagster-otel`](https://github.com/HirofumiTsuda/dagster-otel) | The tracing itself, with an explicit `@traced()` decorator for people who want to see it in their code. This package is built on it. See [docs/design.md](docs/design.md) for why they are two packages. |
 | [`dagster-prometheus-exporter`](https://github.com/HirofumiTsuda/dagster-prometheus-exporter) | Metrics: run counts and durations, schedules and sensors, asset status. It polls Dagster's GraphQL API, so it needs no change to your pipeline either. |
+| [`dagster-access-gate`](https://github.com/HirofumiTsuda/dagster-access-gate) | Who did what: an audit log and role-based access control for Dagster OSS, as a reverse proxy in front of `dagster-webserver`. The user comes from your SSO login (JWT/OIDC), and Dagster is not changed. |
 
 ## Table of Contents
 
